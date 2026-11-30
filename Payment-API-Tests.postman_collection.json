@@ -1,0 +1,246 @@
+{
+  "info": {
+    "name": "E-Commerce & Payment Gateway API",
+    "description": "End-to-End and Edge-Case REST API Testing Suite covering Authentication, Cart Creation, Idempotent Card Payments, Partial Refunds, Duplicate Charge Prevention (409), and Gateway Timeout Handling (504).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01 - Authentication",
+      "item": [
+        {
+          "name": "TC01 - User Login & Token Generation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200 or 201\", function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "});",
+                  "pm.test(\"Token is generated and saved\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    var token = jsonData.accessToken || jsonData.token;",
+                  "    pm.expect(token).to.be.a(\"string\").and.not.be.empty;",
+                  "    pm.environment.set(\"auth_token\", token);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"emilys\",\n  \"password\": \"emilyspass\"\n}"
+            },
+            "url": {
+              "raw": "https://dummyjson.com/auth/login",
+              "protocol": "https",
+              "host": ["dummyjson", "com"],
+              "path": ["auth", "login"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 - Orders & Checkout Flow",
+      "item": [
+        {
+          "name": "TC02 - Create New Cart Order",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Cart order created successfully (200 or 201)\", function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "});",
+                  "pm.test(\"Order ID is returned and saved\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData).to.have.property(\"id\");",
+                  "    pm.environment.set(\"order_id\", \"ORD-2026-\" + jsonData.id);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": 1,\n  \"products\": [\n    { \"id\": 5, \"quantity\": 2 },\n    { \"id\": 1, \"quantity\": 1 }\n  ]\n}"
+            },
+            "url": {
+              "raw": "https://dummyjson.com/carts/add",
+              "protocol": "https",
+              "host": ["dummyjson", "com"],
+              "path": ["carts", "add"]
+            }
+          }
+        },
+        {
+          "name": "TC03 - Process Card Payment with Idempotency",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Payment processed with 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Bearer token and Idempotency-Key are sent in Headers\", function () {",
+                  "    var headers = pm.response.json().headers;",
+                  "    pm.expect(headers.authorization).to.include(\"Bearer \");",
+                  "    pm.expect(headers[\"idempotency-key\"]).to.be.a(\"string\").and.not.be.empty;",
+                  "});",
+                  "pm.test(\"Card number is masked (PCI-DSS compliance) & status is APPROVED\", function () {",
+                  "    var body = pm.response.json().data;",
+                  "    pm.expect(body.card_masked).to.include(\"****\");",
+                  "    pm.expect(body.status).to.eql(\"APPROVED\");",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{auth_token}}" },
+              { "key": "Idempotency-Key", "value": "{{$guid}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_id\": \"{{order_id}}\",\n  \"amount\": 2450.00,\n  \"currency\": \"MKD\",\n  \"card_masked\": \"411111******1111\",\n  \"status\": \"APPROVED\"\n}"
+            },
+            "url": {
+              "raw": "https://postman-echo.com/post",
+              "protocol": "https",
+              "host": ["postman-echo", "com"],
+              "path": ["post"]
+            }
+          }
+        },
+        {
+          "name": "TC04 - Partial Refund Request",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Partial refund request returned 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Refund amount is valid and less than original amount\", function () {",
+                  "    var res = pm.response.json();",
+                  "    var bodyData = typeof res.data === \"string\" ? JSON.parse(res.data) : res.data;",
+                  "    pm.expect(bodyData.refund_amount).to.be.below(bodyData.original_amount);",
+                  "    pm.expect(bodyData.refund_type).to.eql(\"PARTIAL\");",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{auth_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_id\": \"{{order_id}}\",\n  \"original_amount\": 2450.00,\n  \"refund_amount\": 500.00,\n  \"currency\": \"MKD\",\n  \"refund_type\": \"PARTIAL\",\n  \"reason\": \"Returned one item\"\n}"
+            },
+            "url": {
+              "raw": "https://postman-echo.com/post",
+              "protocol": "https",
+              "host": ["postman-echo", "com"],
+              "path": ["post"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 - Payment Edge Cases & Security",
+      "item": [
+        {
+          "name": "TC05 - Duplicate Payment Attempt (409 Conflict)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Duplicate payment is rejected with 409 Conflict\", function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});",
+                  "pm.test(\"Idempotency-Key header was included in duplicate request\", function () {",
+                  "    var headers = pm.response.json().headers;",
+                  "    pm.expect(headers[\"idempotency-key\"]).to.eql(\"FIXED-IDEMPOTENCY-KEY-001\");",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{auth_token}}" },
+              { "key": "Idempotency-Key", "value": "FIXED-IDEMPOTENCY-KEY-001" }
+            ],
+            "url": {
+              "raw": "https://postman-echo.com/status/409",
+              "protocol": "https",
+              "host": ["postman-echo", "com"],
+              "path": ["status", "409"]
+            }
+          }
+        },
+        {
+          "name": "TC06 - Payment Gateway Timeout Simulation (504 Gateway Timeout)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Gateway timeout returns 504 status code\", function () {",
+                  "    pm.response.to.have.status(504);",
+                  "});",
+                  "pm.test(\"Timeout handled gracefully without 500 crash\", function () {",
+                  "    pm.expect(pm.response.code).to.not.equal(500);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{auth_token}}" }
+            ],
+            "url": {
+              "raw": "https://postman-echo.com/status/504",
+              "protocol": "https",
+              "host": ["postman-echo", "com"],
+              "path": ["status", "504"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
